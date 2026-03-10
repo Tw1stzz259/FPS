@@ -119,6 +119,93 @@ NavMeshSettings:
     debug:
       m_Flags: 0
   m_NavMeshData: {fileID: 0}
+--- !u!1 &56187707
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 56187709}
+  - component: {fileID: 56187708}
+  m_Layer: 0
+  m_Name: VfxPoolManager
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &56187708
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 56187707}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7bbffb06804498947b38e9268b4e13db, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VfxPoolManager
+  poolRoot: {fileID: 0}
+  hotConfigs:
+  - prefab: {fileID: 3687154572064515908, guid: d6d255dfc6f760b45b819e94b5cb585c, type: 3}
+    prewarmCount: 128
+    maxSize: 128
+    defaultCapacity: 128
+  - prefab: {fileID: 5476916789905576042, guid: 37a1043c65a4da64993adccab7a805e8, type: 3}
+    prewarmCount: 128
+    maxSize: 128
+    defaultCapacity: 128
+  defaultMaxSize: 128
+  defaultCapacity: 128
+--- !u!4 &56187709
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 56187707}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: -0.7443, y: -0, z: -2.51313}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &65170527
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 65170528}
+  m_Layer: 0
+  m_Name: FirePoint
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &65170528
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 65170527}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: -0.0005, y: 0, z: 0.303}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 164275481}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!4 &116913311 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 2034454112573985337, guid: 47d4f799322cf5949991ec4eceec56ad, type: 3}
@@ -1034,6 +1121,14 @@ MonoBehaviour:
   rotationalRecoilX: 0
   rotationalRecoilYZ: 0
   recoilRecoverSpeed: 15
+  range: 100
+  muzzlePoint: {fileID: 65170528}
+  muzzleFlashEvent: 1
+  tracerEvent: 2
+  impactEvent: 0
+  hitMask:
+    serializedVersion: 2
+    m_Bits: 0
 --- !u!4 &1124267112 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 7285510284333559139, guid: 07e93afb9530c334d90d9cf5194be33f, type: 3}
@@ -2443,6 +2538,9 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: -8679921383154817045, guid: 07e93afb9530c334d90d9cf5194be33f, type: 3}
       insertIndex: 0
       addedObject: {fileID: 1195566756}
+    - targetCorrespondingSourceObject: {fileID: 1446508295682590644, guid: 07e93afb9530c334d90d9cf5194be33f, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 65170528}
     - targetCorrespondingSourceObject: {fileID: -4711352294333741882, guid: 07e93afb9530c334d90d9cf5194be33f, type: 3}
       insertIndex: -1
       addedObject: {fileID: 1451751618}
@@ -2860,3 +2958,4 @@ SceneRoots:
   - {fileID: 806339575}
   - {fileID: 1232943368}
   - {fileID: 2118575582}
+  - {fileID: 56187709}

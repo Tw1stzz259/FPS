@@ -239,9 +239,11 @@ public class PlayerEntity : StateEntity<EPlayerState>
     {
         Debug.Log("Fire!");
         
-        if(currentWeapon != null)
+        if (currentWeapon != null && _camera != null)
         {
-            currentWeapon.AppleyRecoil();
+            // 假设十字准星在屏幕正中心，射线的起点和方向由从摄像机发出
+            // 这里将 AimTarget.position 和 相机方向作为开火参数传入
+            currentWeapon.SimulateFire(_camera.position, _camera.forward);
         }
     }
 

@@ -1,4 +1,5 @@
 ﻿<Solution>
+  <Project Path="Assembly-CSharp.csproj" />
   <Project Path="UniHumanoid.csproj" />
   <Project Path="VRM10.Editor.csproj" />
   <Project Path="UniGLTF.Editor.csproj" />
@@ -11,7 +12,6 @@
   <Project Path="VRM10.MToon10.csproj" />
   <Project Path="UniGLTF.Utils.csproj" />
   <Project Path="Assembly-CSharp-Editor.csproj" />
-  <Project Path="Assembly-CSharp.csproj" />
   <Project Path="UniHumanoid.Editor.csproj" />
   <Project Path="VRM10.MToon10.Editor.csproj" />
   <Project Path="VRM10.Tests.csproj" />

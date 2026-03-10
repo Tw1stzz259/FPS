@@ -70,4 +70,70 @@ public class WeaponController : MonoBehaviour
             Random.Range(-rotationalRecoilYZ, rotationalRecoilYZ), 
             Random.Range(-rotationalRecoilYZ, rotationalRecoilYZ)); // 随机旋转偏移
     }
+
+    [Header("Weapon Settings")]
+    [Tooltip("子弹射程")]
+    public float range = 100f;
+    [Tooltip("枪口位置，用于生成枪口火焰和弹道起点")]
+    public Transform muzzlePoint; 
+    
+    [Header("VFX Events")]
+    public VfxEvent muzzleFlashEvent = VfxEvent.FireFlash; 
+    public VfxEvent tracerEvent = VfxEvent.Bullet;
+    public VfxEvent impactEvent = VfxEvent.None;
+    
+    public LayerMask hitMask;
+
+    /// <summary>
+    /// 模拟开火逻辑（射线检测、伤害、后坐力等），可在服务端或本地权威端执行
+    /// </summary>
+    public void SimulateFire(Vector3 aimPos, Vector3 aimForward)
+    {
+        AppleyRecoil();
+
+        Vector3 hitPos = aimPos + aimForward * range;
+        Vector3 hitNormal = Vector3.forward;
+        bool hasHit = false;
+
+        // 射线检测
+        Ray ray = new Ray(aimPos, aimForward);
+        if (Physics.Raycast(ray, out RaycastHit hit, range, hitMask))
+        {
+            hitPos = hit.point;
+            hitNormal = hit.normal;
+            hasHit = true;
+
+            // TODO: 处理伤害逻辑
+        }
+
+        // 触发表现
+        PlayFireVFX(hitPos, hitNormal, hasHit);
+    }
+
+    /// <summary>
+    /// 播放开火表现（由服务器广播给所有客户端执行，或者本地单机直接执行）
+    /// </summary>
+    public void PlayFireVFX(Vector3 hitPos, Vector3 hitNormal, bool hasHit)
+    {
+        Vector3 spawnPos = muzzlePoint != null ? muzzlePoint.position : transform.position;
+
+        // 1. 枪口火焰
+        if (muzzleFlashEvent != VfxEvent.None)
+        {
+            // 注意：如果特效需要跟随枪管移动，可能需要修改 VfxService 支持设置 parent
+            VfsService.Play(muzzleFlashEvent, spawnPos, transform.forward); 
+        }
+
+        // 2. 弹道轨迹
+        if (tracerEvent != VfxEvent.None)
+        {
+             VfsService.PlayTracer(tracerEvent, spawnPos, hitPos);
+        }
+
+        // 3. 击中特效
+        if (hasHit && impactEvent != VfxEvent.None)
+        {
+             VfsService.Play(impactEvent, hitPos, hitNormal);
+        }
+    }
 }
