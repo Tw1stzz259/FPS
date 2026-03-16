@@ -87,28 +87,28 @@ public class WeaponController : MonoBehaviour
     /// <summary>
     /// 模拟开火逻辑（射线检测、伤害、后坐力等），可在服务端或本地权威端执行
     /// </summary>
-    public void SimulateFire(Vector3 aimPos, Vector3 aimForward)
-    {
-        AppleyRecoil();
+    // public void SimulateVisionFire(Vector3 aimPos, Vector3 aimForward)
+    // {
+    //     AppleyRecoil();
 
-        Vector3 hitPos = aimPos + aimForward * range;
-        Vector3 hitNormal = Vector3.forward;
-        bool hasHit = false;
+    //     // Vector3 hitPos = aimPos + aimForward * range;
+    //     // Vector3 hitNormal = Vector3.forward;
+    //     // bool hasHit = false;
 
-        // 射线检测
-        Ray ray = new Ray(aimPos, aimForward);
-        if (Physics.Raycast(ray, out RaycastHit hit, range, hitMask))
-        {
-            hitPos = hit.point;
-            hitNormal = hit.normal;
-            hasHit = true;
+    //     // // 射线检测
+    //     // Ray ray = new Ray(aimPos, aimForward);
+    //     // if (Physics.Raycast(ray, out RaycastHit hit, range, hitMask))
+    //     // {
+    //     //     hitPos = hit.point;
+    //     //     hitNormal = hit.normal;
+    //     //     hasHit = true;
 
-            // TODO: 处理伤害逻辑
-        }
+    //     //     // TODO: 处理伤害逻辑
+    //     // }
 
-        // 触发表现
-        PlayFireVFX(hitPos, hitNormal, hasHit);
-    }
+    //     // 触发表现
+    //     // PlayFireVFX(hitPos, hitNormal, hasHit);
+    // }
 
     /// <summary>
     /// 播放开火表现（由服务器广播给所有客户端执行，或者本地单机直接执行）

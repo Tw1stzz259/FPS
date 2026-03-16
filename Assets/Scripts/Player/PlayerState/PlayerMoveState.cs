@@ -1,11 +1,8 @@
-using System.Buffers;
-using Unity.VisualScripting;
 using UnityEngine;
-using UnityEngine.Splines.Interpolators;
+
 
 public class PlayerMoveState : PlayerBaseState
 {
-    private Transform cam;
 
     private float rotationSmoothTime = 0.1f;
     private float animParamSmooth = 5f;
@@ -14,7 +11,7 @@ public class PlayerMoveState : PlayerBaseState
     private float walkSpeedLimit = 0.7f;
     public PlayerMoveState(PlayerEntity owner) : base(owner)
     {
-        cam =  Owner.CameraTransform;
+
     }
     
 
@@ -42,10 +39,8 @@ public class PlayerMoveState : PlayerBaseState
 
     private void TickFreeMove(Vector2 move)
     {
-        // ------------- 1. 旋转朝向处理 -------------
-        if (cam != null)
-        {
-            float camYaw = cam.eulerAngles.y;
+        // ------------- 1. 旋转朝向处理 -------------Owner
+            float camYaw = Owner.NetworkCameraYaw; // 从 PlayerEntity 的网络同步数据中获取相机 Yaw
             float SmoothYaw = Mathf.SmoothDampAngle(Owner.transform.eulerAngles.y, camYaw, ref rotationVelocity, rotationSmoothTime);
             Owner.transform.rotation = Quaternion.Euler(0f, SmoothYaw, 0f);
             // ------------- 2. 物理位移处理 -------------
@@ -64,7 +59,7 @@ public class PlayerMoveState : PlayerBaseState
             {
                 Controller.Move(worldDir * currentMaxSpeed * Time.deltaTime);
             }
-        }
+            
         // ------------- 3. 动画参数压制处理 -------------
         float targetAnimX = move.x;
         float targetAnimY = move.y;

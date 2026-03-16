@@ -1,6 +1,7 @@
 using System;
 using System.Linq.Expressions;
 using FSM;
+using Network.Player;
 using Unity.VisualScripting;
 using UnityEngine;
 using UnityEngine.Animations.Rigging;
@@ -13,7 +14,6 @@ public class PlayerEntity : StateEntity<EPlayerState>
     private Animator _animator;
     private PlayerInputBuffer _input;
     private Transform _camera;
-
     public Transform visualContainer;   //模型容器
 
     // --- 物理设置 ---
@@ -47,14 +47,10 @@ public class PlayerEntity : StateEntity<EPlayerState>
     private float _cameraYaw;           // 左右旋转 (Y轴)
 
     [Header("IK Settings")]
-    public Transform LeftHandIKTarget;  // 左手应该握住的枪管上的空物体(IK点)
-    [Range(0f, 1f)]
-    public float LeftHandIKWeight = 1f; // IK权重，1表示手完全吸附在IK点上，0表示使用原本动画
-    public Transform RightHandIKTarget; // 右手应该握住的枪柄上的空物体(IK点)
     public Rig RigsAim;
     public LayerMask AimMask; // 射线检测的层级，确保只检测到可瞄准的物体
     public Transform AimTarget; // 瞄准目标位置
-    private float targetAimWeight = 1f; // 瞄准Rig的目标权重
+    private float targetAimWeight = 0f; // 瞄准Rig的目标权重
     private float currentAimWeight = 0f; // 瞄准Rig的当前权重
 
     [Header("武器参数")]
@@ -66,16 +62,26 @@ public class PlayerEntity : StateEntity<EPlayerState>
     public enum FireMode {SemiAuto,FullAuto}
     public FireMode currentFireMode = FireMode.FullAuto; // 当前武器的射击模式
 
+    // ========== 网络同步相关 ==========
+    //网络组件
+    public NetworkPlayer networkPlayer;
+    //网络同步数据
+    [HideInInspector] public float NetworkCameraYaw;    //服务器收到的相机Yaw角
+    [HideInInspector] public Vector3 ServerAimPos;  //服务器收到的相机Pitch角
+    [HideInInspector] public Vector3 ServerAimDir;   //服务器收到的瞄准方向（世界坐标）
+
     // --- 初始化注册所有状态 ---
     protected override void InitEntity()
     {
         base.InitEntity(); // 调用父类初始化
         
+        #region 状态机注册所有状态
         StateMachine.AddState(EPlayerState.IdleState, new PlayerIdleState(this));
         StateMachine.AddState(EPlayerState.MoveState, new PlayerMoveState(this));
         StateMachine.AddState(EPlayerState.AirState,new PlayerAirState(this));
         StateMachine.AddState(EPlayerState.FallenState,new PlayerFallenState(this));
         StateMachine.AddState(EPlayerState.LandState,new PlayerLandState(this));
+        #endregion
         
         // 设置初始状态
         StateMachine.ChangeState(EPlayerState.IdleState);
@@ -89,12 +95,12 @@ public class PlayerEntity : StateEntity<EPlayerState>
         // 锁定鼠标到屏幕中心
         Cursor.lockState = CursorLockMode.Locked;
 
-        
+        networkPlayer = GetComponent<NetworkPlayer>();
         _controller = GetComponent<CharacterController>();
         _animator = GetComponentInChildren<Animator>();
         _input = GetComponent<PlayerInputBuffer>();
 
-        _camera = Camera.main != null ? Camera.main.transform : null;
+        _camera = GetComponentInChildren<Camera>()?.transform;
     }
 
     void Start()
@@ -104,14 +110,53 @@ public class PlayerEntity : StateEntity<EPlayerState>
 
 
     void Update()
-    {
-        base.Update();
-        HandleWeaponInput();
-        UpdateAimTarget();
-        UpdateRiggingAndRotation();
-        UpdatePaperModeVisuals();
+    {   
+        // ====== 服务器：运行移动和战斗逻辑（对所有玩家） ======
+        if (networkPlayer.isServer)
+        {
+        // Host 本地玩家：从本地输入 + 相机读取数据
+        if (networkPlayer.isLocalPlayer)
+        {
+            NetworkCameraYaw = _camera != null ? _camera.eulerAngles.y : 0f;
+            ServerAimPos = _camera != null ? _camera.position : transform.position;
+            ServerAimDir = _camera != null ? _camera.forward : transform.forward;
+        }
+            base.Update();          // 状态机（移动）
+            HandleWeaponInput();    // 开火逻辑
+        }
+
+        // ====== 客户端：只发送输入，不做移动计算 ======
+        if(networkPlayer.isLocalPlayer && !networkPlayer.isServer)
+        {
+            networkPlayer.CmdSendInput(
+                _input.moveInput,
+                _camera != null ? _camera.eulerAngles.y : 0f,
+                _input.jumpPressed,
+                _input.firePressed,
+                _input.fireHeld,
+                _input.fireReleased,
+                _camera != null ? _camera.position : transform.position,
+                _camera != null ? _camera.forward : transform.forward
+            );
+
+            //消费掉一次性输入标志
+            _input.jumpPressed = false;
+            _input.firePressed = false;
+            _input.fireReleased = false;
+        }
+
+
+        //如果是本地玩家执行视觉和输入相关的逻辑
+         if (networkPlayer.isLocalPlayer)
+        {
+            UpdateAimTarget();          // 更新准星位置
+            UpdateRiggingAndRotation(); // 更新IK权重和角色旋转
+            UpdatePaperModeVisuals();   // 更新弦化模式的视觉效果
+        }
     }
 
+
+    #region 更新准星
     private void UpdateAimTarget()
     {
         if (AimTarget != null && _camera != null)
@@ -130,13 +175,16 @@ public class PlayerEntity : StateEntity<EPlayerState>
             }
         }
     }
+#endregion
 
+
+    #region 更新IK权重和角色旋转
     private void UpdateRiggingAndRotation()
     {
         if (RigsAim != null)
         {
             // 每帧计算权重的平滑过渡
-            currentAimWeight = Mathf.Lerp(currentAimWeight, targetAimWeight, Time.deltaTime * 20f);
+            currentAimWeight = Mathf.Lerp(currentAimWeight, targetAimWeight, Time.deltaTime * 100f);
             RigsAim.weight = currentAimWeight;
             
             // 当角色处于瞄准状态时，强行让下半身（根节点）也慢慢转过去对着相机前方！
@@ -151,7 +199,10 @@ public class PlayerEntity : StateEntity<EPlayerState>
             }
         }
     }
+    #endregion
 
+
+    #region 处理开火输入和射击逻辑
     private void HandleWeaponInput()
     {
         // 按下开火键
@@ -190,6 +241,45 @@ public class PlayerEntity : StateEntity<EPlayerState>
         }
     }
 
+    //执行开火
+    private void ExecuteFire()
+    {
+        Debug.Log("Fire!");
+        SfxService.Play(SfxEvent.Fire, this.transform.position);    //播放特效和音效
+        if (currentWeapon != null && _camera != null)
+        {
+            // 服务器端：射线检测（权威判定）
+            Vector3 hitPos = ServerAimPos + ServerAimDir * currentWeapon.range;
+            Vector3 hitNormal = Vector3.forward;
+            bool hasHit = false;
+            Ray ray = new Ray(ServerAimPos, ServerAimDir);
+            if (Physics.Raycast(ray, out RaycastHit hit, currentWeapon.range, currentWeapon.hitMask))
+            {
+                hitPos = hit.point;
+                hitNormal = hit.normal;
+                hasHit = true;
+                // TODO: 伤害判定
+            }
+            // 广播给所有客户端播放特效
+            networkPlayer.RpcPlayFireVFX(hitPos, hitNormal, hasHit);
+        }
+            // 假设十字准星在屏幕正中心，射线的起点和方向由从摄像机发出
+            // 这里将 AimTarget.position 和 相机方向作为开火参数传入
+            // currentWeapon.SimulateFire(_camera.position, _camera.forward);
+    }
+
+    //停止开火
+    private void StopFire()
+    {
+        Debug.Log("Stop Fire!");
+        nextFireTime = 0f; // 重置射速计时器
+
+        Animator.SetBool("IsFire", false); // 触发停止开火动画参数
+    }
+    #endregion
+
+
+    #region 处理弦化模式视觉效果
     private void UpdatePaperModeVisuals()
     {
         // 1. 这里只负责“监听按键并且反转状态”
@@ -207,51 +297,15 @@ public class PlayerEntity : StateEntity<EPlayerState>
             visualContainer.localScale = new Vector3(currentX, 1f, 1f);
         }
     }
+    #endregion
 
-    void LateUpdate()
-    {
-        if (CameraRoot == null || InputBuffer == null) return;
 
-        // 1. 获取鼠标输入 (从 InputBuffer)
-        Vector2 look = InputBuffer.lookInput * MouseSensitivity;
-
-        // 2. 累加旋转角度 (鼠标向上推 Y 是正数，但在 Unity 里绕 X 轴旋转正数是低头，所以要减去)
-        _cameraYaw += look.x;
-        _cameraPitch -= look.y;
-
-        // 3. 限制上下看的角度 (防止翻白眼或者看穿底裤)，例如 -80 到 60 度
-        _cameraPitch = Mathf.Clamp(_cameraPitch, -45f, 60f);
-
-        // 4. 将计算好的角度赋给 CameraRoot
-        CameraRoot.rotation = Quaternion.Euler(_cameraPitch, _cameraYaw, 0f);
-
-        // 5. 将 CameraRoot 始终跟随在玩家身上
-        CameraRoot.position = transform.position + Vector3.up * 1.5f; // 可以根据需要修改高度偏移
-    }
-
+    #region 动画事件
     public void OnLand()
     {
         Animator.SetTrigger("Land");
         isAir = false;
     }
+    #endregion
 
-    private void ExecuteFire()
-    {
-        Debug.Log("Fire!");
-        
-        if (currentWeapon != null && _camera != null)
-        {
-            // 假设十字准星在屏幕正中心，射线的起点和方向由从摄像机发出
-            // 这里将 AimTarget.position 和 相机方向作为开火参数传入
-            currentWeapon.SimulateFire(_camera.position, _camera.forward);
-        }
-    }
-
-    private void StopFire()
-    {
-        Debug.Log("Stop Fire!");
-        nextFireTime = 0f; // 重置射速计时器
-
-        Animator.SetBool("IsFire", false); // 触发停止开火动画参数
-    }
 }

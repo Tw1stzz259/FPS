@@ -28,7 +28,7 @@ public class PlayerAirState : PlayerBaseState
         {
             //算出世界坐标下的移动方向
             Vector3 inputDir = new Vector3(move.x,0f,move.y).normalized;
-            float camYaw = Owner.CameraTransform.eulerAngles.y;
+            float camYaw = Owner.NetworkCameraYaw; // 从 PlayerEntity 的网络同步数据中获取相机 Yaw
             Vector3 worldDir = Quaternion.Euler(0f,camYaw,0f) * inputDir;
 
             Owner.Momentum = worldDir * Owner.MoveSpeed;
@@ -50,7 +50,7 @@ public class PlayerAirState : PlayerBaseState
         //只有当玩家在空中按了按键，且有相机时，才处理转向
         if(move.magnitude > 0.01f && Owner.CameraTransform != null)
         {
-            float camYaw = Owner.CameraTransform.eulerAngles.y;
+            float camYaw = Owner.NetworkCameraYaw; // 从 PlayerEntity 的网络同步数据中获取相机 Yaw
             Vector3 inputDir = new Vector3(move.x, 0f, move.y).normalized;
             Quaternion yawRot = Quaternion.Euler(0f, camYaw, 0f);
             Vector3 worldDir = yawRot * inputDir;

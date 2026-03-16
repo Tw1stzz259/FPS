@@ -1,0 +1,27 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c032a72826b60e54380013d695ce53f5, type: 3}
+  m_Name: SfxCatalog
+  m_EditorClassIdentifier: Assembly-CSharp::SfxCatalog
+  entries:
+  - key: 0
+    clip: {fileID: 8300000, guid: 4e73f78ce766bc74d80b2d36721c56d3, type: 3}
+    spatialBlend: 1
+    mixerGroup: {fileID: 0}
+    volumeMin: 0.5
+    volumeMax: 1
+    pitchMin: 0
+    pitchMax: 0
+    minDistance: 0
+    maxDistance: 0
+    prewarm: 0
+    maxSize: 0
