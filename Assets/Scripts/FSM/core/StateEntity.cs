@@ -7,6 +7,7 @@ public class StateEntity<TState> : MonoBehaviour where TState : struct, IConvert
 {
     private StateMachine<TState> _stateMachine;
 
+    protected bool enableStateMachineUpdate = true;
     public StateMachine<TState> StateMachine => _stateMachine;
 
     public UnityEvent<TState> OnStateChanged;
@@ -25,7 +26,10 @@ public class StateEntity<TState> : MonoBehaviour where TState : struct, IConvert
     
     protected void Update()
     {
-        _stateMachine?.Update();
+        if (enableStateMachineUpdate)
+        {
+            _stateMachine?.Update();
+        }
     }
 
     public virtual void ChangeState(TState stateType,bool force = false)

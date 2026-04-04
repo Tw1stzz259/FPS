@@ -17,6 +17,8 @@ public class PlayerMoveState : PlayerBaseState
 
     public override void OnUpdate()
     {
+         if (!Owner.networkPlayer.isServer) return;
+
         base.OnUpdate();
 
         if(Owner.isAir) Input.jumpPressed = false;
@@ -26,6 +28,12 @@ public class PlayerMoveState : PlayerBaseState
             Debug.Log("进入空中状态");
             Input.jumpPressed = false; // 消费掉跳跃指令！
             SwitchState(EPlayerState.AirState);
+            return;
+        }
+
+        if(Controller.enabled && !Owner.CheckIsGrounded())
+        {
+            SwitchState(EPlayerState.FallenState);
             return;
         }
 
@@ -57,7 +65,22 @@ public class PlayerMoveState : PlayerBaseState
             }
             if (move != Vector2.zero)
             {
-                Controller.Move(worldDir * currentMaxSpeed * Time.deltaTime);
+                if (Controller.enabled)
+                {
+                    // 计算重力
+                    if (Owner.CheckIsGrounded()) 
+                    {
+                        Owner.VerticalVelocity = -2f; 
+                    }
+                    else 
+                    {   
+                        Owner.VerticalVelocity += Owner.Gravity * Time.deltaTime;
+                    }
+
+                    // 水平 + 垂直合并后一起交给 CC，否则纯水平移动会在台阶边缘被当成撞墙
+                    Vector3 moveVelocity = worldDir * currentMaxSpeed + new Vector3(0f, Owner.VerticalVelocity, 0f);
+                    Controller.Move(moveVelocity * Time.deltaTime);
+                }
             }
             
         // ------------- 3. 动画参数压制处理 -------------

@@ -11,6 +11,8 @@ public class PlayerPaperState : PlayerBaseState
 
     public override void OnUpdate()
     {
+         if (!Owner.networkPlayer.isServer) return;
+
         base.OnUpdate();
 
         

@@ -26,6 +26,8 @@ public class WeaponController : MonoBehaviour
     [Tooltip("后坐力恢复的速度，越大恢复越快")]
     public float recoilRecoverSpeed = 15f; 
 
+    [Tooltip("武器伤害")]
+    public int damage = 10;
     void Start()
     {
         // 必须在Start中记录武器初始位置，否则originalPosition默认是(0,0,0)

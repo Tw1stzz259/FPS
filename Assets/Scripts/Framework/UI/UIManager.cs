@@ -1,4 +1,4 @@
-﻿using System.Collections;
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Events;
@@ -33,22 +33,39 @@ public class UIManager : BaseManager<UIManager>
     public RectTransform canvas;
 
     public UIManager()
+{
+    // ========== 查找或创建 Canvas ==========
+    Canvas existingCanvas = GameObject.FindObjectOfType<Canvas>();
+    if (existingCanvas != null)
     {
-        //创建Canvas 让其过场景的时候 不被移除
+        canvas = existingCanvas.transform as RectTransform;
+        GameObject.DontDestroyOnLoad(existingCanvas.gameObject);
+    }
+    else
+    {
         GameObject obj = ResMgr.GetInstance().Load<GameObject>("UI/Canvas");
         canvas = obj.transform as RectTransform;
         GameObject.DontDestroyOnLoad(obj);
+    }
 
-        //找到各层
-        bot = canvas.Find("Bot");
-        mid = canvas.Find("Mid");
-        top = canvas.Find("Top");
-        system = canvas.Find("System");
+    // 找到各层
+    bot = canvas.Find("Bot");
+    mid = canvas.Find("Mid");
+    top = canvas.Find("Top");
+    system = canvas.Find("System");
 
-        //创建EventSystem 让其过场景的时候 不被移除
-        obj = ResMgr.GetInstance().Load<GameObject>("UI/EventSystem");
+    // ========== 查找或创建 EventSystem ==========
+    UnityEngine.EventSystems.EventSystem existingEventSystem = GameObject.FindObjectOfType<UnityEngine.EventSystems.EventSystem>();
+    if (existingEventSystem == null)
+    {
+        GameObject obj = ResMgr.GetInstance().Load<GameObject>("UI/EventSystem");
         GameObject.DontDestroyOnLoad(obj);
     }
+    else
+    {
+        GameObject.DontDestroyOnLoad(existingEventSystem.gameObject);
+    }
+}
 
     /// <summary>
     /// 通过层级枚举 得到对应层级的父对象
@@ -109,13 +126,30 @@ public class UIManager : BaseManager<UIManager>
                     break;
             }
             //设置父对象  设置相对位置和大小
-            obj.transform.SetParent(father);
+            obj.transform.SetParent(father,false);
 
-            obj.transform.localPosition = Vector3.zero;
+            // 核心修复：保留物体的原始本地缩放和坐标，而非盲目归零
+            // obj.transform.localPosition = Vector3.zero;
             obj.transform.localScale = Vector3.one;
-
-            (obj.transform as RectTransform).offsetMax = Vector2.zero;
-            (obj.transform as RectTransform).offsetMin = Vector2.zero;
+            // (obj.transform as RectTransform).offsetMax = Vector2.zero;
+            // (obj.transform as RectTransform).offsetMin = Vector2.zero;
+            // 只有当面板的 Anchor 被设置成“拉伸”模式时，才强制对齐边缘
+            // 如果是中心对齐的小面板（如准星），强行把 Offset 设为 0 会导致其宽高变成 0！
+            RectTransform rt = obj.transform as RectTransform;
+            if (rt != null)
+            {
+                // 如果锚点没有跨度（即不是拉伸模式），我们保留预置体原本的宽高
+                if (rt.anchorMin == rt.anchorMax)
+                {
+                    // 保持预制体原本设置的大小
+                }
+                else
+                {
+                    // 只有拉伸模式下才强制铺满父容器
+                    rt.offsetMax = Vector2.zero;
+                    rt.offsetMin = Vector2.zero;
+                }
+            }
 
             //得到预设体身上的面板脚本
             T panel = obj.GetComponent<T>();

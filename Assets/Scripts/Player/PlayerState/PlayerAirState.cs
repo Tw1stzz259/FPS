@@ -42,6 +42,8 @@ public class PlayerAirState : PlayerBaseState
 
     public override void OnUpdate()
     {
+         if (!Owner.networkPlayer.isServer) return;
+
         base.OnUpdate();
 
         //1.处理空中转向
@@ -76,7 +78,10 @@ public class PlayerAirState : PlayerBaseState
         Vector3 finalVelocity = Owner.Momentum + new Vector3(0f,Owner.VerticalVelocity,0f);
 
         //应用位移
-        Controller.Move(finalVelocity * Time.deltaTime);
+        if (Controller.enabled)
+        {
+            Controller.Move(finalVelocity * Time.deltaTime);
+        }
 
         if(Owner.VerticalVelocity <= 0)
         {

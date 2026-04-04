@@ -1,5 +1,6 @@
 ﻿using System.Collections;
 using System.Collections.Generic;
+using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
@@ -19,17 +20,22 @@ public class BasePanel : MonoBehaviour
 	protected virtual void Awake () {
         FindChildrenControl<Button>();
         FindChildrenControl<Image>();
-        FindChildrenControl<Text>();
+        FindChildrenControl<TextMeshProUGUI>();
         FindChildrenControl<Toggle>();
         FindChildrenControl<Slider>();
         FindChildrenControl<ScrollRect>();
-        FindChildrenControl<InputField>();
+        FindChildrenControl<TMP_InputField>();
     }
 	
     /// <summary>
     /// 显示自己
     /// </summary>
     public virtual void ShowMe()
+    {
+        
+    }
+
+    public virtual void Init()
     {
         
     }

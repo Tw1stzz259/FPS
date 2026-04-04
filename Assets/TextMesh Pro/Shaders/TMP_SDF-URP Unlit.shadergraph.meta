@@ -1,5 +1,5 @@
 fileFormatVersion: 2
-guid: e298eb2535487fd43aa867676209b2fd
+guid: 124c112a6e8f1a54e8b0870e881b56d8
 ScriptedImporter:
   internalIDToNameTable: []
   externalObjects: {}
@@ -7,6 +7,4 @@ ScriptedImporter:
   userData: 
   assetBundleName: 
   assetBundleVariant: 
-  script: {fileID: 11500000, guid: f66ead3390398f443aa127b741826ad9, type: 3}
-  MigrateToVrm1: 1
-  RenderPipeline: 0
+  script: {fileID: 11500000, guid: 625f186215c104763be7675aa2d941aa, type: 3}

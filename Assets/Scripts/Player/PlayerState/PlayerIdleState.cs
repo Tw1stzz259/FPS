@@ -12,7 +12,21 @@ public class PlayerIdleState : PlayerBaseState
     }
     public override void OnUpdate()
     {
+        if (!Owner.networkPlayer.isServer) return;
+
         base.OnUpdate();
+
+        if (Controller.enabled)
+        {
+            if (!Owner.CheckIsGrounded()) 
+            {
+                SwitchState(EPlayerState.FallenState);
+                return;
+            }
+            Owner.VerticalVelocity = -2f; 
+            // 关键：把垂直速度真正应用到 CharacterController
+            Controller.Move(new Vector3(0, 0, 0) * Time.deltaTime);
+        }
 
         if(!Owner.isAir) Input.jumpPressed = false;
 
