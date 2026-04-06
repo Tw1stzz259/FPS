@@ -30,7 +30,7 @@ public class PlayerEntity : StateEntity<EPlayerState>
 
     // --- 状态系统共享运算数据 ---
     [HideInInspector] public float VerticalVelocity;    //当前垂直速度y
-    [HideInInspector] public Vector3 Momentum;     //当前水平观星动量(x,z)
+    [HideInInspector] public Vector3 Momentum;     //当前水平惯性动量(x,z)
 
     // --- 公开属性 (供状态机读取) ---
     public CharacterController Controller => _controller;
@@ -41,6 +41,8 @@ public class PlayerEntity : StateEntity<EPlayerState>
     // --- 玩家属性 (由状态机修改) ---
     [Header("Movement Settings")]
     public float MoveSpeed = 5f;
+    public float rotationVelocity;
+    public float RotationSmoothTime = 0.12f;
     public float SprintSpeed = 8f;
     private float targetX = 1.0f;
     public bool IsDead = false;
@@ -72,6 +74,12 @@ public class PlayerEntity : StateEntity<EPlayerState>
     // ========== 网络同步相关 ==========
     //网络组件
     public NetworkPlayer networkPlayer;
+    public ClientPrediction _prediction;
+    
+    // --- 服务端 Tick 同步记录 ---
+    private uint _serverNextTick = 0;
+    private bool _serverStarted = false;
+
     //网络同步数据
     [HideInInspector] public float NetworkCameraYaw;    //服务器收到的相机Yaw角
     [HideInInspector] public Vector3 ServerAimPos;  //服务器收到的相机Pitch角
@@ -100,31 +108,29 @@ public class PlayerEntity : StateEntity<EPlayerState>
 
     void Awake()
     {
-        // 隐藏鼠标
-        Cursor.visible = false;
-
-        // 锁定鼠标到屏幕中心
-        Cursor.lockState = CursorLockMode.Locked;
-
         networkPlayer = GetComponent<NetworkPlayer>();
-        _controller = GetComponent<CharacterController>();
-        _animator = GetComponentInChildren<Animator>();
-        _input = GetComponent<PlayerInputBuffer>();
-        _playerHealth = GetComponent<PlayerHealth>();
+        _prediction = GetComponent<ClientPrediction>();
         
+        _input = GetComponent<PlayerInputBuffer>();
         _camera = GetComponentInChildren<Camera>(true)?.transform;
         
+        _playerHealth = GetComponent<PlayerHealth>();
         _playerWeapon = GetComponent<PlayerWeapon>();
+        _animator = GetComponentInChildren<Animator>();
+        _controller = GetComponent<CharacterController>();
+
+        // 离线模式初始化
+        if (offlineMode)
+        {
+            if (_input != null) _input.enabled = true;
+            if (GetComponent<PlayerInput>() != null) GetComponent<PlayerInput>().enabled = true;
+            GetComponentInChildren<Camera>()?.gameObject.SetActive(true);
+        }
 
         enableStateMachineUpdate = false;
 
-    // ===== 新增：离线模式初始化 =====
-    if (offlineMode)
-    {
-        if (_input != null) _input.enabled = true;
-        if (GetComponent<PlayerInput>() != null) GetComponent<PlayerInput>().enabled = true;
-        GetComponentInChildren<Camera>()?.gameObject.SetActive(true);
-    }
+        Cursor.visible = false;
+        Cursor.lockState = CursorLockMode.Locked;
     }
 
     void Start()
@@ -137,26 +143,126 @@ public class PlayerEntity : StateEntity<EPlayerState>
     {   
         if(IsDead) return;
 
-        if (offlineMode || (networkPlayer != null && networkPlayer.isServer))
+        if (!networkPlayer.isServer && !networkPlayer.isLocalPlayer)
         {
-            // ====== 服务器：运行完整逻辑 ======
-            RunServerLogic();
-        }
-        else
-        {
-            // ====== 客户端：纯插值显示 ======
+            //远程玩家插值更新
             RunClientVisual();
         }
-        
+   
+        SmoothVisualTrasform();
         // 所有端都更新 IK 和瞄准
         UpdateRiggingAndRotation();
         UpdateAimTarget();         
     }
+
+    void FixedUpdate()
+    {
+        if(IsDead) return;
+
+        if (offlineMode || (networkPlayer != null && networkPlayer.isServer))
+        {
+            RunServerLogic(); // 服务器物理，以 50Hz 运行
+        }
+        else if (networkPlayer.isLocalPlayer)
+        {
+            RunLocalPrediction(); // 本地预测，以 50Hz 运行
+        }
+        _input.FixedOver = true;
+    }
+
+
     #region 服务端逻辑
     void RunServerLogic()
     {
-        StateMachine.Update();
+        TickInput input;
+        
+        //服务端顺序消费 Tick ---
+        if (networkPlayer.isLocalPlayer) 
+        {
+            input = new TickInput
+            {
+                tick = _serverNextTick,
+                moveInput = _input.moveInput,
+                cameraYaw = _camera != null ? _camera.eulerAngles.y : 0f,
+                jump = _input.jumpPressed
+            };
+            _input.jumpPressed = false;
+            _serverNextTick++;
+        }
+        else 
+        {
+            // 远程客户端：等待第一个包到达
+            if (!_serverStarted)
+            {
+                if (!networkPlayer.GetBufferInput(0, out input))
+                    return; 
+                _serverStarted = true;
+                _serverNextTick = 0;
+            }
 
+            if (networkPlayer.GetBufferInput(_serverNextTick, out input))
+            {
+                // 成功取到对应的 tick
+            }
+            else
+            {
+                // 包还没到，跳过本帧物理模拟，等待对齐
+                return;
+            }
+            _serverNextTick++;
+        }
+
+        //构造MoveState
+        MoveState currentState = new MoveState
+        {
+            position = transform.position,
+            verticalVelocity = VerticalVelocity,
+            momentum = Momentum,
+            fsmState = StateMachine.CurrentStateType,
+            isGrounded = CheckIsGrounded(this.transform.position),
+            isAir = isAir,
+            yaw = transform.eulerAngles.y,
+            rotationVelocity = this.rotationVelocity
+        };
+
+        MovementSimulator.Config config = new MovementSimulator.Config
+        {
+            moveSpeed = MoveSpeed,
+            gravity = Gravity,
+            TerminalVelocity = TerminalVelocity,
+            JumpHeight = JumpHeight,
+            walkSpeedLimit = 0.7f,
+            rotationSmoothTime = RotationSmoothTime
+        };
+
+        // 使用固定时间步长，确保双端一致
+        MoveState nextState = MovementSimulator.Simulate(currentState,input,MovementSimulator.FIXED_TIMESTEP,config,(pos)=>CheckIsGrounded(pos));
+
+        transform.rotation = Quaternion.Euler(0f,nextState.yaw,0f);
+        rotationVelocity = nextState.rotationVelocity;
+
+        Vector3 displacement = nextState.position - transform.position;
+        if (_controller.enabled)
+        {
+            _controller.Move(displacement);
+        }
+        else
+        {
+            transform.position = nextState.position;
+        }
+
+        //同步物理数据到Entity
+        VerticalVelocity = nextState.verticalVelocity;
+        Momentum = nextState.momentum;
+        isAir = nextState.isAir;
+
+        //更新FSM状态
+        if(nextState.fsmState != StateMachine.CurrentStateType)
+        {
+            StateMachine.ChangeState(nextState.fsmState);
+        }
+
+        StateMachine.currentState?.OnUpdate();
        // Host 本地玩家：读取输入
         if (networkPlayer.isLocalPlayer)
         {
@@ -168,23 +274,22 @@ public class PlayerEntity : StateEntity<EPlayerState>
             networkPlayer.syncAimDir = ServerAimDir;
         }
 
-         bool isGrounded = CheckIsGrounded();
-
-         // 调试
-        // Debug.Log($"[Server] State={StateMachine.CurrentStateType}, " +
-        //       $"isGrounded={isGrounded}, " +
-        //       $"CC_isGrounded={_controller.isGrounded}");
+         bool isGrounded = CheckIsGrounded(this.transform.position);
 
         // 打包并同步状态快照
         var snapshot = new PlayerStateSnapshot
         {
             position = transform.position,
+            momentum = Momentum,
             verticalVelocity = VerticalVelocity,
+            rotationVelocity = rotationVelocity,
             state = StateMachine.CurrentStateType,
             axisX = _animator.GetFloat("AxisX"),
             axisY = _animator.GetFloat("AxisY"),
             isGrounded = isGrounded, 
-            cameraYaw = NetworkCameraYaw
+            yaw = nextState.yaw,
+            cameraYaw = NetworkCameraYaw,
+            lastProcessedTick = input.tick
         };
         
         networkPlayer.syncSnapshot = snapshot;
@@ -198,42 +303,63 @@ public class PlayerEntity : StateEntity<EPlayerState>
     #region 客户端视觉
     void RunClientVisual()
     {
-        // 本地玩家：发送输入
-        if (networkPlayer.isLocalPlayer)
-        {
-            networkPlayer.CmdSendInput(
-                _input.moveInput,
-                _camera != null ? _camera.eulerAngles.y : 0f,
-                _input.jumpPressed,
-                _input.firePressed,
-                _input.fireHeld,
-                _input.fireReleased,
-                _camera != null ? _camera.position : transform.position,
-                _camera != null ? _camera.forward : transform.forward
-            );
-
-            _input.jumpPressed = false;
-            _input.firePressed = false;
-            _input.fireReleased = false;
-            
-            UpdatePaperModeVisuals();
-        }
+        UpdatePaperModeVisuals();
         
         // 所有客户端：插值位置
+        _targetPosition = networkPlayer.syncSnapshot.position;
         transform.position = Vector3.Lerp(transform.position, _targetPosition, Time.deltaTime * _positionLerpSpeed);
-        
-        // 更新旋转（从 SyncVar）
-        float camYaw = networkPlayer.syncCameraYaw;
-        Quaternion targetRotation = Quaternion.Euler(0, camYaw, 0);
-        transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, Time.deltaTime * 12f);
+        if (!networkPlayer.isLocalPlayer)
+        {
+            float currentYaw = transform.eulerAngles.y;
+            float targetYaw = networkPlayer.syncSnapshot.yaw;
+            float smoothYaw = Mathf.LerpAngle(currentYaw, targetYaw, Time.deltaTime * 12f);
+            transform.rotation = Quaternion.Euler(0f, smoothYaw, 0f);
+        }
     }
     #endregion
+
+
+    #region 客户端本地预测 
+
+    void RunLocalPrediction()
+    {
+        var input = new TickInput
+        {
+            tick = _prediction.CurrentTick,
+            moveInput = _input.moveInput,
+            cameraYaw = _camera != null ? _camera.eulerAngles.y : 0f,
+            jump      =  _input.jumpPressed
+        };
+
+        _prediction.PredictAndSend(input);
+
+        //预测完发送给服务器
+        networkPlayer.CmdSendInput(
+        input.moveInput, 
+        input.cameraYaw, 
+        input.jump,
+        _input.firePressed, // 别忘了战斗输入也要带上
+        _input.fireHeld,
+        _input.fireReleased,
+        _camera != null ? _camera.position : transform.position,
+        _camera != null ? _camera.forward : transform.forward,
+        input.tick
+    );
+
+    if (_input.FixedOver)
+    {
+        _input.jumpPressed = false;
+        _input.firePressed = false;
+        _input.fireReleased = false;       
+    }
+    }
+#endregion
 
 
     #region 应用服务器快照
     public void ApplySnapshot(PlayerStateSnapshot snapshot, PlayerStateSnapshot oldSnapshot)
     {
-        Debug.Log($"[ApplySnapshot] 应用快照: {oldSnapshot.state} -> {snapshot.state}, isGrounded={snapshot.isGrounded}");
+        // Debug.Log($"[ApplySnapshot] 应用快照: {oldSnapshot.state} -> {snapshot.state}, isGrounded={snapshot.isGrounded}");
         // 设置插值目标
 
            _animator.ResetTrigger("Jump");
@@ -241,7 +367,7 @@ public class PlayerEntity : StateEntity<EPlayerState>
 
         _targetPosition = snapshot.position;
         
-        // 同步动画参数（关键：这样远程玩家才有动画！）
+        // 同步动画参数
         _animator.SetFloat("AxisX", snapshot.axisX);
         _animator.SetFloat("AxisY", snapshot.axisY);
         
@@ -330,14 +456,14 @@ public class PlayerEntity : StateEntity<EPlayerState>
             currentAimWeight = Mathf.Lerp(currentAimWeight, targetWeight, Time.deltaTime * 100f);
             RigsAim.weight = currentAimWeight;
             
-            // 当角色处于瞄准状态时，强行让下半身（根节点）也慢慢转过去对着相机前方！
+            // 当角色处于瞄准状态时，强行让下半身也慢慢转过去对着相机前方
             if (currentAimWeight > 0.05f)
             {
                 // 只取相机的水平旋转 (Yaw)，忽略相机的上下俯仰角
                 float camYaw = networkPlayer.syncCameraYaw;
                 Quaternion targetRotation = Quaternion.Euler(0, camYaw, 0);
                 
-                // 让角色的转身有一个平滑的过程 (数值越大转得越快)
+                // 让角色的转身有一个平滑的过程
                 transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, Time.deltaTime * 12f);
             }
         }
@@ -431,9 +557,6 @@ public class PlayerEntity : StateEntity<EPlayerState>
     currentWeapon.AppleyRecoil();
             }
         }
-            // 假设十字准星在屏幕正中心，射线的起点和方向由从摄像机发出
-            // 这里将 AimTarget.position 和 相机方向作为开火参数传入
-            // currentWeapon.SimulateFire(_camera.position, _camera.forward);
     }
 
     //停止开火
@@ -478,36 +601,35 @@ public class PlayerEntity : StateEntity<EPlayerState>
     #endregion
 
 
-    #region Check Ground
+    #region 地面检测
     [Header("Ground Check")]
     public float groundCheckRadius = 0.25f;   // SphereCast 球体半径
     public float groundCheckDistance = 0.1f;  // 向下投射的最大距离
-    public bool CheckIsGrounded() 
-    {
-        // 第一优先：CharacterController 内建检测（Move 包含重力时最可靠）
-        if (_controller != null && _controller.enabled && _controller.isGrounded)
-            return true;
-
-        // 第二优先：向下 SphereCast —— 方向性检测，不会误检侧面墙壁
+    public bool CheckIsGrounded(Vector3 position) 
+    {        
+        // 向下 SphereCast —— 方向性检测，不受当前帧物理状态偏见影响
         // 球心起点 = 脚底上方 (radius + 0.02)，保证初始球体不与地面重叠
-        Vector3 origin = transform.position + Vector3.up * (groundCheckRadius + 0.02f);
+        Vector3 origin = position + Vector3.up * (groundCheckRadius + 0.02f);
         return Physics.SphereCast(origin, groundCheckRadius, Vector3.down, 
                                   out _, groundCheckDistance, groundLayer);
     }
 
+#if UNITY_EDITOR
     void OnDrawGizmosSelected()
     {
         Vector3 origin = transform.position + Vector3.up * (groundCheckRadius + 0.02f);
         Vector3 endPos = origin + Vector3.down * groundCheckDistance;
 
         // 绿/红 = 当前是否着地
-        bool grounded = Application.isPlaying && CheckIsGrounded();
+        bool grounded = Application.isPlaying && CheckIsGrounded(transform.position);
         Gizmos.color = grounded ? Color.green : Color.red;
         Gizmos.DrawWireSphere(origin, groundCheckRadius);   // 起始球
 
         Gizmos.color = new Color(1f, 1f, 0f, 0.4f);         // 半透明黄色
         Gizmos.DrawWireSphere(endPos, groundCheckRadius);    // 终止球（最大检测位置）
     }
+#endif 
+
     #endregion
 
 
@@ -531,6 +653,16 @@ public class PlayerEntity : StateEntity<EPlayerState>
 
     #endregion
 
+
+    #region 视觉平滑跟随物理
+    private void SmoothVisualTrasform()
+    {
+        if(visualContainer == null) return;
+
+        visualContainer.position = Vector3.Lerp(visualContainer.position,transform.position,Time.deltaTime*25f);
+        visualContainer.rotation = Quaternion.Slerp(visualContainer.rotation,transform.rotation,Time.deltaTime*25f);
+    }
+#endregion
 
 }
 

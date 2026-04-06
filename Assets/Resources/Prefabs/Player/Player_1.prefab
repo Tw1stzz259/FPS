@@ -208,6 +208,7 @@ GameObject:
   - component: {fileID: 1090496070311588861}
   - component: {fileID: 2241586250401266447}
   - component: {fileID: 7128852860874193939}
+  - component: {fileID: 2967723991039170618}
   m_Layer: 6
   m_Name: Player_1
   m_TagString: Player
@@ -461,6 +462,7 @@ MonoBehaviour:
   fireReleased: 0
   jumpPressed: 0
   isPaper: 0
+  FixedOver: 0
 --- !u!114 &4324551894031264080
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -489,6 +491,8 @@ MonoBehaviour:
   VerticalVelocity: 0
   Momentum: {x: 0, y: 0, z: 0}
   MoveSpeed: 5
+  rotationVelocity: 0
+  RotationSmoothTime: 0.12
   SprintSpeed: 8
   IsDead: 0
   isAir: 0
@@ -504,10 +508,13 @@ MonoBehaviour:
   currentWeapon: {fileID: 2108211195071253063}
   currentFireMode: 1
   networkPlayer: {fileID: 462686988262670761}
+  _prediction: {fileID: 0}
   NetworkCameraYaw: 0
   ServerAimPos: {x: 0, y: 0, z: 0}
   ServerAimDir: {x: 0, y: 0, z: 0}
-  groundCheckOffset: 0.3
+  simulateLatency: 1
+  simulatedLatency: 0.2
+  latencyJitter: 0.05
   groundCheckRadius: 0.1
   groundCheckDistance: 0.25
 --- !u!114 &4664807546813634901
@@ -542,14 +549,22 @@ MonoBehaviour:
   syncDirection: 0
   syncMode: 0
   syncInterval: 0.02
+  _entity: {fileID: 0}
+  _prediction: {fileID: 0}
+  _input: {fileID: 0}
+  lastClientTick: 0
   syncSnapshot:
-    position: {x: 0, y: 0, z: 0}
-    verticalVelocity: 0
     state: 0
+    position: {x: 0, y: 0, z: 0}
+    momentum: {x: 0, y: 0, z: 0}
+    verticalVelocity: 0
+    rotationVelocity: 0
     axisX: 0
     axisY: 0
     isGrounded: 0
     cameraYaw: 0
+    yaw: 0
+    lastProcessedTick: 0
   syncAimWeight: 0
   syncCameraYaw: 0
   syncAimPos: {x: 0, y: 0, z: 0}
@@ -661,6 +676,19 @@ MonoBehaviour:
   curAmmos: 30
   MagNum: 3
   maxAmmos: 90
+--- !u!114 &2967723991039170618
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1226876822010634030}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: cb26e691f95dcc44d98b9a0cb5e35afb, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ClientPrediction
+  reconcileThreshold: 0.2
 --- !u!1 &3757828167268008684
 GameObject:
   m_ObjectHideFlags: 0

@@ -489,6 +489,7 @@ MonoBehaviour:
   playerSpawnMethod: 1
   spawnPrefabs:
   - {fileID: 7483525604948448530, guid: 784a9fe44cfc057418ef3bfe4382339c, type: 3}
+  - {fileID: 2114042850978118796, guid: c58da548ecd1ec44c8687036b8022fc0, type: 3}
   - {fileID: 1226876822010634030, guid: 9c34d1bdd9a60e44783e721ee9b4de18, type: 3}
   - {fileID: 5143405485516539713, guid: 4b77ae8fbeca91040841e612116537b9, type: 3}
   - {fileID: 3084775767835975386, guid: 025220d59a4d0594e8d910a3e407557f, type: 3}

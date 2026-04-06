@@ -1,5 +1,4 @@
 using System;
-using Unity.Android.Gradle.Manifest;
 using UnityEngine;
 
 
@@ -14,11 +13,18 @@ public static class MovementSimulator
         public float TerminalVelocity;   //最大下落速度
         public float JumpHeight; //最大跳跃高度
         public float walkSpeedLimit;
+        public float rotationSmoothTime;
     }
+
+    // 固定时间步长，确保客户端和服务器完全一致
+    public const float FIXED_TIMESTEP = 0.02f; // 50Hz
 
     public static MoveState Simulate(MoveState current,TickInput input,float deltaTime,Config config,System.Func<Vector3,bool> groundCheck)
     {
         MoveState next = current;
+
+        // 强制使用固定时间步长，忽略传入的 deltaTime（避免双端不一致）
+        deltaTime = FIXED_TIMESTEP;
 
         switch (current.fsmState)
         {
@@ -102,6 +108,12 @@ public static class MovementSimulator
         {
             current.verticalVelocity += config.gravity * deltaTime;
         }
+        //处理空中旋转
+        if (input.moveInput.magnitude > 0.01f)
+        {
+            float targetYaw = input.cameraYaw;
+            current.yaw = Mathf.SmoothDampAngle(current.yaw, targetYaw, ref current.rotationVelocity, config.rotationSmoothTime * 1.5f);
+        }
 
         //计算位移：水平动量（起跳时保存）+ 垂直速度
         Vector3 finalVelocity = current.momentum + new Vector3(0f, current.verticalVelocity, 0f);
@@ -150,11 +162,16 @@ public static class MovementSimulator
             current.fsmState = EPlayerState.IdleState;
             return current;
         }
+        //处理旋转（视觉朝向）
+        float targetYaw = input.cameraYaw;
+        current.yaw = Mathf.SmoothDampAngle(current.yaw, targetYaw, ref current.rotationVelocity, config.rotationSmoothTime);
+        
         //计算位移
         current.isGrounded = true;
         current.verticalVelocity = -2f;
 
         Vector3 inputDir = new Vector3(input.moveInput.x,0f,input.moveInput.y).normalized;
+        // 方案B：位移方向永远朝向相机，无视角色模型朝向（消除转向延迟）
         Vector3 worldDir2 = Quaternion.Euler(0f,input.cameraYaw,0f)*inputDir;
 
         float speed = config.moveSpeed;
@@ -196,6 +213,8 @@ public static class MovementSimulator
             {
                 current.momentum = Vector3.zero;
             }
+            current.yaw = input.cameraYaw;
+            input.jump = false;
             return current;
         }
         //移动输入

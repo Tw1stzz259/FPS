@@ -15,6 +15,8 @@ public class PlayerInputBuffer : MonoBehaviour
     public bool jumpPressed;        //跳跃
     public bool isPaper;            //弦化
 
+    public bool FixedOver = false;
+
     public void OnMove(InputAction.CallbackContext ctx)
     {
         moveInput = ctx.ReadValue<Vector2>(); 

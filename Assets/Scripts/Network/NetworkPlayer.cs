@@ -4,17 +4,23 @@ using UnityEngine.InputSystem;
 using Unity.Cinemachine;
 namespace Network.Player{
 
-    
-    public struct PlayerInputData
-    {
-        public Vector2 moveInput;
-        public Vector2 lookInput;
-    }
+public struct PlayerInputData
+{
+    public Vector2 moveInput;
+    public Vector2 lookInput;
+}
 
 
 [RequireComponent(typeof(NetworkIdentity))]
 public class NetworkPlayer : NetworkBehaviour
 {
+    private System.Collections.Generic.Dictionary<uint,TickInput> _serverInputBuffer = new System.Collections.Generic.Dictionary<uint,TickInput>();
+    public PlayerEntity _entity;
+    public ClientPrediction _prediction;
+    public PlayerInputBuffer _input;
+    public uint lastClientTick;
+    
+
     [SyncVar(hook = nameof(OnSnapshotChanged))]
     public PlayerStateSnapshot syncSnapshot;
 
@@ -33,22 +39,39 @@ public class NetworkPlayer : NetworkBehaviour
     public GameObject localCamera;
 
 
-    // [SyncVar(hook = nameof(OnPlayerStateChanged))]
-    // public EPlayerState syncPlayerState;
+    void Awake()
+    {
+        _entity     = GetComponent<PlayerEntity>();
+        _prediction = GetComponent<ClientPrediction>();
+        _input      = GetComponent<PlayerInputBuffer>();
+    }
 
     void OnSnapshotChanged(PlayerStateSnapshot oldVal, PlayerStateSnapshot newVal)
+    {
+        if (isServer) return; // 服务器不需要处理
+        if(_entity == null) return;
+    
+        if (isLocalPlayer)
         {
-            // Debug.Log($"[Snapshot] 收到更新: State={newVal.state}, isGrounded={newVal.isGrounded}, Pos={newVal.position}");
-
-            if (isServer) return; // 服务器不需要处理
-            
-            var entity = GetComponent<PlayerEntity>();
-            if (entity != null)
+            MoveState serverState = new MoveState
             {
-                entity.ApplySnapshot(newVal, oldVal);
-            }
+                position            = newVal.position,
+                verticalVelocity    = newVal.verticalVelocity,
+                rotationVelocity    = newVal.rotationVelocity,
+                fsmState            = newVal.state,
+                isGrounded          = newVal.isGrounded,
+                isAir               = !newVal.isGrounded,
+                yaw                 = newVal.yaw,
+                lastProcessedTick   = newVal.lastProcessedTick,
+                momentum            = newVal.momentum
+            };
+            _prediction.OnServerStateReceived(serverState,newVal.lastProcessedTick);                 
         }
-
+        else
+        {
+            _entity.ApplySnapshot(newVal, oldVal);
+        }
+    }
 
     void OnAimWeightChanged(float oldVal, float newVal)
     {
@@ -56,54 +79,59 @@ public class NetworkPlayer : NetworkBehaviour
     }
 
 
-        void Start()
-        {
-             Debug.Log($"[Start] netId={netId}, isLocalPlayer={isLocalPlayer}");
-        }
+    void Start()
+    {
+        Debug.Log($"[Start] netId={netId}, isLocalPlayer={isLocalPlayer}");
+    }
 
-        public override void OnStartLocalPlayer()
-        {
-            SetupLocalPlayer();
-            //比Start更早调用，且只有本地玩家会触发
+    public override void OnStartLocalPlayer()
+    {
+        SetupLocalPlayer();
+        //比Start更早调用，且只有本地玩家会触发
             
-            if(localCamera != null) 
-            {
-                localCamera.SetActive(true);
-            }
-
-            if(UIManager.GetInstance() != null)
-            {
-                UIManager.GetInstance().HidePanel("GameBeginPanel");
-                UIManager.GetInstance().HidePanel("RoomWaitPanel");
-                UIManager.GetInstance().HidePanel("CharacterSelectPanel");
-                UIManager.GetInstance().ShowPanel<CursorController>("Cursor",E_UI_Layer.Top);
-            }
-            
-            Debug.Log("OnStartLocalPlayer: 本地玩家已准备好");
-        }
-
-        void SetupLocalPlayer()
+        if(localCamera != null) 
         {
-            // 输入系统：必须启用 PlayerInput，否则 PlayerInputBuffer 的回调永远不会触发
-            var playerInput = GetComponent<PlayerInput>();
-            if (playerInput != null) playerInput.enabled = true;
-
-            GetComponent<PlayerInputBuffer>().enabled = true;
-            GetComponent<PlayerEntity>().enabled = true;
-
-            // 相机系统：确保本地玩家的相机和控制器全部启用
-            GetComponentInChildren<Camera>(true)?.gameObject.SetActive(true);
-
-            var cinemaCam = GetComponentInChildren<CinemachineCamera>(true);
-            if (cinemaCam != null) cinemaCam.enabled = true;
-
-            var camCtrl = GetComponent<TPSCameraController>();
-            if (camCtrl != null) camCtrl.enabled = true;
+            localCamera.SetActive(true);
         }
 
-        // 远程玩家设置（给其他人的玩家用）
+        if(UIManager.GetInstance() != null)
+        {
+            UIManager.GetInstance().HidePanel("GameBeginPanel");
+            UIManager.GetInstance().HidePanel("RoomWaitPanel");
+            UIManager.GetInstance().HidePanel("CharacterSelectPanel");
+            UIManager.GetInstance().ShowPanel<CursorController>("Cursor",E_UI_Layer.Top);
+        }
+            
+        Debug.Log("OnStartLocalPlayer: 本地玩家已准备好");
+    }
+
+    void SetupLocalPlayer()
+    {
+        // 输入系统：必须启用 PlayerInput，否则 PlayerInputBuffer 的回调永远不会触发
+        var playerInput = GetComponent<PlayerInput>();
+        if (playerInput != null) playerInput.enabled = true;
+
+        GetComponent<PlayerInputBuffer>().enabled = true;
+        GetComponent<PlayerEntity>().enabled = true;
+
+        // 相机系统：确保本地玩家的相机和控制器全部启用
+        GetComponentInChildren<Camera>(true)?.gameObject.SetActive(true);
+
+        var cinemaCam = GetComponentInChildren<CinemachineCamera>(true);
+        if (cinemaCam != null) cinemaCam.enabled = true;
+
+        var camCtrl = GetComponent<TPSCameraController>();
+        if (camCtrl != null) camCtrl.enabled = true;
+    }
+
+    // 远程玩家设置（给其他人的玩家用）
     public override void OnStartClient()
     {
+        if (isLocalPlayer)
+        {
+            var cc = GetComponent<CharacterController>();
+            cc.enabled = true;
+        }
         // 如果不是本地玩家，禁用控制
         if (!isLocalPlayer)
         {
@@ -122,74 +150,59 @@ public class NetworkPlayer : NetworkBehaviour
             var camCtrl = GetComponent<TPSCameraController>();
             if (camCtrl != null) camCtrl.enabled = false;
 
-                if (!isServer)
-                {
-                    //禁用远程玩家的CC组件，防止与NetworkTransform冲突
-                    var cc = GetComponent<CharacterController>();
-                    if (cc != null) cc.enabled = false;
-
-                    // GetComponent<PlayerEntity>().enabled = false;
-                    GetComponent<PlayerInputBuffer>().enabled = false;
-                }
-        }
-        else
-        {
-            // 即使是本地玩家，客户端实例也不需要物理模拟
             if (!isServer)
             {
+                //禁用远程玩家的CC组件，防止与NetworkTransform冲突
                 var cc = GetComponent<CharacterController>();
                 if (cc != null) cc.enabled = false;
-                Debug.Log($"[Client] CC 已禁用: {netId}");
+
+                // GetComponent<PlayerEntity>().enabled = false;
+                GetComponent<PlayerInputBuffer>().enabled = false;
             }
         }
     }
 
-        public override void OnStartServer()
-        {
-            base.OnStartServer();
-            //服务器上所有玩家都需要运行PlayerEntity
-            GetComponent<PlayerEntity>().enabled = true;
-            GetComponent<PlayerInputBuffer>().enabled = true;
-        }
-
-        //禁用其他玩家的输入组件
-        // void SetupRemotePlayer()
-        // {
-        //     GetComponent<PlayerInputBuffer>().enabled = false;
-        //     GetComponent<PlayerEntity>().enabled = false;
-        //     GetComponentInChildren<Camera>()?.gameObject.SetActive(false);
-        // }
-
-        void OnPlayerNameChanged(string oldName, string newName)
-        {
-            Debug.Log($"玩家名字改变: {oldName} -> {newName}");
-        }
+    public override void OnStartServer()
+    {
+        base.OnStartServer();
+        //服务器上所有玩家都需要运行PlayerEntity
+        GetComponent<PlayerEntity>().enabled = true;
+        GetComponent<PlayerInputBuffer>().enabled = true;
+    }
 
 
         // ========== Command（客户端→服务器） ==========
 
         [Command]
         public void CmdSendInput(Vector2 moveInput,float cameraYaw,bool jump,bool firePressed,bool fireHeld,
-        bool fireRelased,Vector3 aimPos,Vector3 aimDir)
+        bool fireRelased,Vector3 aimPos,Vector3 aimDir,uint tick)
         {
-            Debug.Log($"[Cmd] 玩家{netId} firePressed={firePressed}");
-            //  Debug.Log($"[Cmd收到] 玩家{netId} 输入:{moveInput}");
-            //服务器收到客户端输入，写入该玩家的InputBuffer和Entity
-            var input = GetComponent<PlayerInputBuffer>();
-            var entity = GetComponent<PlayerEntity>();
+            TickInput input = new TickInput{
+                tick = tick,
+                moveInput = moveInput,
+                cameraYaw = cameraYaw,
+                jump = jump
+            };
+            if(!_serverInputBuffer.ContainsKey(tick))
+                _serverInputBuffer.Add(tick,input);
 
-            input.moveInput = moveInput;
-            input.jumpPressed = jump;
-            if(jump) input.jumpPressed = true;
-            if(firePressed) input.firePressed = true;
-            input.fireHeld = fireHeld;
-            if(fireRelased) input.fireReleased = true;
+            if(_serverInputBuffer.Count > 100){
+                uint oldestKey = tick - 100;
+                _serverInputBuffer.Remove(oldestKey);
+            }
+            this.lastClientTick = tick;
+            _input.moveInput = moveInput;
+            _input.jumpPressed = jump;
+            if(jump) _input.jumpPressed = true;
+            if(firePressed) _input.firePressed = true;
+            _input.fireHeld = fireHeld;
+            if(fireRelased) _input.fireReleased = true;
 
-            entity.NetworkCameraYaw = cameraYaw;
-            entity.ServerAimPos = aimPos;
-            entity.ServerAimDir = aimDir;
+            _entity.NetworkCameraYaw = cameraYaw;
+            _entity.ServerAimPos = aimPos;
+            _entity.ServerAimDir = aimDir;
 
-            entity.NetworkCameraYaw = cameraYaw;
+            _entity.NetworkCameraYaw = cameraYaw;
 
             //同步相机Yaw给其他客户端
             syncCameraYaw = cameraYaw;
@@ -197,6 +210,11 @@ public class NetworkPlayer : NetworkBehaviour
             syncAimPos = aimPos;
             syncAimDir = aimDir;
         }
+
+        public bool GetBufferInput(uint tick,out TickInput input)
+        {
+            return _serverInputBuffer.TryGetValue(tick,out input);
+        }  
 
         [ClientRpc]
         public void RpcPlayFireVFX(Vector3 hitPos, Vector3 hitNormal, bool hasHit)
